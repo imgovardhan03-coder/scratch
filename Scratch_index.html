@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Oops! Let's scratch this out</title>
+  <style>
+    * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #f5f5f7;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 18px 14px;
+      overflow: hidden;
+    }
+    .heading {
+      margin: 0;
+      font-size: clamp(1.35rem, 4.5vw, 1.85rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #18181b;
+      text-align: center;
+    }
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 350px;
+      aspect-ratio: 3 / 4.3;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.22);
+      background: #222;
+    }
+    .card img {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      transform: scale(1.04);
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .card.revealed img {
+      transform: scale(1);
+    }
+    #foil {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+      transition: transform 0.55s ease, opacity 0.55s ease, filter 0.55s ease;
+    }
+    #foil.peel-off {
+      opacity: 0;
+      transform: scale(1.08) rotate(2deg);
+      filter: blur(6px);
+      pointer-events: none;
+    }
+    .spark {
+      position: absolute;
+      z-index: 3;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      background: radial-gradient(circle, #ffffff 0%, #e5e7eb 55%, transparent 75%);
+      transform: translate(-50%, -50%) scale(0.4);
+      animation: sparkPop 0.45s ease-out forwards;
+    }
+    @keyframes sparkPop {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.4); }
+    }
+  </style>
+</head>
+<body>
+  <h1 class="heading">Oops! Let's scratch this out</h1>
+
+  <div class="card" id="card">
+    <img id="photo" alt="" src="wanna_grab_coffee_under_4mb.webp" />
+    <canvas id="foil"></canvas>
+  </div>
+
+  <script>
+    const card = document.getElementById('card');
+    const canvas = document.getElementById('foil');
+    const ctx = canvas.getContext('2d');
+
+    let isDown = false;
+    let revealed = false;
+    let lastPt = null;
+    let totalScratchDist = 0;
+
+    function paintFoil() {
+      const rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const grad = ctx.createLinearGradient(0, 0, rect.width, rect.height);
+      grad.addColorStop(0, '#9ea4ad');
+      grad.addColorStop(0.28, '#e5e7eb');
+      grad.addColorStop(0.55, '#b8bec7');
+      grad.addColorStop(0.82, '#f3f4f6');
+      grad.addColorStop(1, '#8d949e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      for (let i = 0; i < 1200; i++) {
+        ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(Math.random() * rect.width, Math.random() * rect.height, 2, 2);
+      }
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 2;
+      const cols = 5;
+      const gap = rect.width / cols;
+      for (let i = 0; i < cols; i++) {
+        const cx = gap * (i + 0.5);
+        drawDiamond(cx, 30, 10);
+        drawDiamond(cx, rect.height - 30, 10);
+      }
+    }
+
+    function drawDiamond(x, y, r) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    function getLocalPoint(e) {
+      const r = canvas.getBoundingClientRect();
+      const src = e.touches ? e.touches[0] : e;
+      return { x: src.clientX - r.left, y: src.clientY - r.top };
+    }
+
+    function spawnSpark(x, y) {
+      const s = document.createElement('span');
+      s.className = 'spark';
+      s.style.left = x + 'px';
+      s.style.top = y + 'px';
+      card.appendChild(s);
+      setTimeout(() => s.remove(), 460);
+    }
+
+    function scratchSegment(from, to) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 54;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function handleMove(e) {
+      if (!isDown || revealed) return;
+      if (e.cancelable) e.preventDefault();
+      const pt = getLocalPoint(e);
+      if (!lastPt) lastPt = pt;
+
+      const dx = pt.x - lastPt.x;
+      const dy = pt.y - lastPt.y;
+      totalScratchDist += Math.hypot(dx, dy);
+
+      scratchSegment(lastPt, pt);
+      if (Math.random() < 0.45) spawnSpark(pt.x, pt.y);
+      lastPt = pt;
+
+      if (totalScratchDist > 1650) {
+        revealed = true;
+        canvas.classList.add('peel-off');
+        card.classList.add('revealed');
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      isDown = true;
+      lastPt = getLocalPoint(e);
+      scratchSegment(lastPt, { x: lastPt.x + 0.1, y: lastPt.y + 0.1 });
+      spawnSpark(lastPt.x, lastPt.y);
+    });
+    canvas.addEventListener('pointermove', handleMove);
+    canvas.addEventListener('pointerup', () => { isDown = false; lastPt = null; });
+    canvas.addEventListener('pointercancel', () => { isDown = false; lastPt = null; });
+
+    canvas.addEventListener('touchstart', (e) => {
+      isDown = true;
+      lastPt = getLocalPoint(e);
+      scratchSegment(lastPt, { x: lastPt.x + 0.1, y: lastPt.y + 0.1 });
+    }, { passive: false });
+    canvas.addEventListener('touchmove', handleMove, { passive: false });
+    canvas.addEventListener('touchend', () => { isDown = false; lastPt = null; });
+
+    window.addEventListener('load', () => requestAnimationFrame(paintFoil));
+    window.addEventListener('resize', () => { if (!revealed) paintFoil(); });
+  </script>
+</body>
+</html>
